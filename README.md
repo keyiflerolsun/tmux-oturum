@@ -10,7 +10,7 @@ eriştiğin öteki makineler. Birini seçip enter'a bas; oturum hangi makinede o
 - **İç içe tmux yok:** uzak oturuma geçince terminal doğrudan uzak tmux'a bağlanır; `prefix d` ile kaldığın yere dönersin.
 - **Yeni oturum her yerde:** makinenin `+ yeni oturum` satırı, ya da `ctrl-f` ile o makinede bir dizin seçip orada.
 - **Kayıtlı oturumlar:** [tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) kaydında olup açık olmayan oturumlar
-  bu makinenin altında `↺ kayıtlı` satırı; enter yalnız o oturumu kurar, bütün sunucuyu değil.
+  o makinenin altında `↺ kayıtlı` satırı; enter yalnız o oturumu kurar, bütün sunucuyu değil.
 - **Beklemez:** makineler aynı anda sorulur, her birine en çok 2 sn; yanıt vermeyenler başlıkta sayılır, `ctrl-t` yeniden
   dener. `esc` hemen kapatır.
 

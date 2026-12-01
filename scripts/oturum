@@ -27,8 +27,53 @@ SSH=(env LC_ALL=C.UTF-8 ssh -o BatchMode=yes -o "ConnectTimeout=$SURE" -o Server
 EK=" $(secenek @oturum-makineler '') "
 FMT_O=$'O\t#{session_activity}\t#{session_name}\t#{session_windows}\t#{session_attached}'
 FMT_P=$'P\t#{session_activity}\t#{session_name}\t#{window_index}\t#{window_name}\t#{window_active}'
-# Son satır yanıtın işareti: tmux varsa "+" (yeni oturum satırı), yoksa "-" (makine yanıt verdi ama listede satırı yok)
-LISTE_KOMUTU="tmux list-sessions -F '$FMT_O' 2>/dev/null; tmux list-windows -a -F '$FMT_P' 2>/dev/null; command -v tmux >/dev/null && echo + || echo -"
+# Son satır yanıtın işareti: tmux varsa "+" (yeni oturum satırı) ve kayıtlı oturumlar, yoksa "-" (makine yanıt verdi ama listede satırı yok)
+KAYIT_ORTAK='
+kayit_dizini() {
+    d=$(tmux show-option -gqv @resurrect-dir 2>/dev/null)
+    if [ -n "$d" ]; then
+        case $d in "~") d=$HOME ;; "~/"*) d="$HOME/${d#~/}" ;; esac
+        d=$(printf "%s" "$d" | sed "s|\\\$HOME|$HOME|g; s|\\\$HOSTNAME|$(uname -n)|g")
+    elif [ -d "$HOME/.tmux/resurrect" ]; then
+        d="$HOME/.tmux/resurrect"
+    else
+        d="${XDG_DATA_HOME:-$HOME/.local/share}/tmux/resurrect"
+    fi
+    printf "%s\n" "$d"
+}
+kayit_dosyalari() {
+    d=$(kayit_dizini)
+    for f in "$d"/tmux_resurrect_*.txt; do
+        [ -e "$f" ] && printf "%s\n" "$f"
+    done | sort -r
+}
+'
+KAYIT_LISTE="$KAYIT_ORTAK"'
+kayit_dosyalari | awk '\''BEGIN {
+    cmd = "tmux list-sessions -F \"#{session_name}\" 2>/dev/null"
+    while ((cmd | getline s) > 0) acik[s]
+    close(cmd)
+    FS = "\t"
+}
+{
+    f = $0
+    while ((getline < f) > 0) {
+        if (($1 == "window" || $1 == "pane") && !($2 in acik)) {
+            if (!($2 in dosya)) dosya[$2] = f
+            if (dosya[$2] == f && $1 == "window") n[$2]++
+        }
+    }
+    close(f)
+}
+END {
+    for (s in dosya) {
+        z = dosya[s]; sub(/.*_/, "", z)
+        printf "K\t%s%s\t%s\t%d\t%s.%s %s:%s\n", substr(z, 1, 8), substr(z, 10, 6), s, n[s],
+            substr(z, 7, 2), substr(z, 5, 2), substr(z, 10, 2), substr(z, 12, 2)
+    }
+}'\''
+'
+LISTE_KOMUTU="tmux list-sessions -F '$FMT_O' 2>/dev/null; tmux list-windows -a -F '$FMT_P' 2>/dev/null; if command -v tmux >/dev/null; then echo +; $KAYIT_LISTE else echo -; fi"
 YEREL=$(uname -n)
 # Dracula: makine yeşil (yerel) / camgöbeği (uzak), oturum kalın, ayrıntı soluk, bağlı pembe, dizin mor, kayıtlı turuncu
 R=$'\e[0m' KALIN=$'\e[1m' SOLUK=$'\e[38;2;98;114;164m' YESIL=$'\e[38;2;80;250;123m' CAMGOBEGI=$'\e[38;2;139;233;253m'
@@ -115,7 +160,7 @@ makine_satirlari() {
     local makine=$1 cikti satirlar
     cikti=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/tmux-oturum-cikti.XXXXXX")
     timeout "$SURE" "${SSH[@]}" "$(hedef "$makine")" "export LC_ALL=C.UTF-8; $LISTE_KOMUTU" </dev/null >"$cikti" 2>&1
-    satirlar=$(tr -d "\r" <"$cikti" | grep -aE $'^[OP]\t|^[+-]$|^# To authenticate, visit: https://login\\.tailscale\\.com/')
+    satirlar=$(tr -d "\r" <"$cikti" | grep -aE $'^[OPK]\t|^[+-]$|^# To authenticate, visit: https://login\\.tailscale\\.com/')
     rm -f "$cikti"
     if [[ $satirlar ]]; then ham 1 "$makine" <<<"$satirlar"
     elif [[ $OTURUM_HATA ]]; then echo "$makine" >>"$OTURUM_HATA"; fi
@@ -125,79 +170,78 @@ makine_satirlari() {
 liste() {
     [[ $OTURUM_HATA ]] && : >"$OTURUM_HATA"
     {
-        { bash -c "$LISTE_KOMUTU"; kayitlar; } | ham 0 yerel
+        bash -c "$LISTE_KOMUTU" | ham 0 yerel
         for makine in $(makineler); do makine_satirlari "$makine" & done
         wait
     } | sort -t$'\t' -k1,1n -k2,2 -k3,3n -k4,4rn -k5,5 -k6,6n -k7,7n | cut -f8- | bicimle
 }
 
-# tmux-resurrect kayıtları: yeri eklentinin kuralıyla (@resurrect-dir; yoksa eski ~/.tmux/resurrect ya da XDG). Dosyalar
-# yeniden eskiye: continuum her kayıtta yalnız açık oturumları yazar, kapanan oturum yalnız eski dosyalarda kalır.
-kayit_dizini() {
-    local dizin; dizin=$(secenek @resurrect-dir '')
-    if [[ $dizin ]]; then dizin=${dizin/#\~/$HOME} dizin=${dizin//\$HOME/$HOME} dizin=${dizin//\$HOSTNAME/$(uname -n)}
-    elif [[ -d ~/.tmux/resurrect ]]; then dizin=~/.tmux/resurrect
-    else dizin=${XDG_DATA_HOME:-$HOME/.local/share}/tmux/resurrect; fi
-    echo "$dizin"
-}
-kayit_dosyalari() { local d; d=$(kayit_dizini); compgen -G "$d/tmux_resurrect_*.txt" | sort -r; }
-
-# Açık olmayan her oturumun en yeni kaydı: "K<TAB>sıra<TAB>ad<TAB>pencere sayısı<TAB>gün"; sıra dosya adındaki zamandan
-kayitlar() {
-    local dosyalar; mapfile -t dosyalar < <(kayit_dosyalari)
-    (( ${#dosyalar[@]} )) || return 0
-    awk -F'\t' 'FILENAME == ARGV[1] { acik[$0]; next }
-        ($1 == "window" || $1 == "pane") && !($2 in acik) {
-            if (!($2 in dosya)) dosya[$2] = FILENAME
-            if (dosya[$2] == FILENAME && $1 == "window") n[$2]++
-        }
-        END { for (s in dosya) { z = dosya[s]; sub(/.*_/, "", z)
-            printf "K\t%s%s\t%s\t%d\t%s.%s %s:%s\n", substr(z, 1, 8), substr(z, 10, 6), s, n[s],
-                substr(z, 7, 2), substr(z, 5, 2), substr(z, 10, 2), substr(z, 12, 2) } }' \
-        <(tmux list-sessions -F '#{session_name}' 2>/dev/null) "${dosyalar[@]}"
-}
-
-kayit_dosyasi() {
-    local dosya
-    while IFS= read -r dosya; do
-        awk -F'\t' -v s="$1" '$1 == "window" && $2 == s { bulundu = 1; exit } END { exit !bulundu }' "$dosya" && { echo "$dosya"; return; }
-    done < <(kayit_dosyalari)
-    return 1
+# tmux-resurrect kayıtları: yerel ve uzak makinelerde aynı POSIX sh + awk betiğiyle okunur, kurulur ve unutulur.
+# İlk satırda dosya adı, devamında içeriği (önizleme için) döndürür.
+kayit_al() {
+    local makine=$1 ad=$2 hedef_dosya=$3 dosya
+    calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<<"$KAYIT_ORTAK"'
+ad=$1
+kayit_dosyalari | while IFS= read -r dosya; do
+    if awk -F"\t" -v s="$ad" '\''$1 == "window" && $2 == s { f = 1; exit } END { exit !f }'\'' "$dosya"; then
+        printf "%s\n" "${dosya##*/}"
+        cat "$dosya"
+        exit 0
+    fi
+done
+exit 1
+' | {
+        IFS= read -r dosya || return 1
+        cat >"$hedef_dosya"
+        printf '%s\n' "$dosya"
+    }
 }
 
 # Oturumu en yeni kaydından kurar: pencereler, adları, bölmeler, dizinleri ve düzen. Bölmelerin içeriği ve çalışan programlar
 # gelmez (onlar resurrect'in bütün sunucuyu yükleyen prefix C-r'ında). Satırlar resurrect'in save.sh biçiminde: alanların
 # başındaki ":" boş alanı sekmeye karşı korur.
 kur() {
-    local ad=$1 dosya tur s pno etkin bayrak bno baslik dizin betkin pad yerlesim otomatik bolme etkin_pencere etkin_bolmeler=()
-    tmux has-session -t "=$ad" 2>/dev/null && return 0
-    dosya=$(kayit_dosyasi "$ad") || return 1
-    # Ayırıcı \037: sekme IFS'te boşluk sayılır, art arda sekmeler birleşip boş alan (başlıksız bölme) kayar
-    while IFS=$'\037' read -r tur s pno etkin bayrak bno baslik dizin betkin _; do
-        [[ $tur == pane && $s == "$ad" ]] || continue
-        dizin=${dizin#:}; [[ -d $dizin ]] || dizin=$HOME
-        if ! tmux has-session -t "=$ad" 2>/dev/null; then
-            bolme=$(tmux new-session -d -P -F '#{pane_id}' -s "$ad" -c "$dizin")
-            tmux move-window -s "=$ad:" -t "=$ad:$pno" 2>/dev/null
-        elif ! tmux list-windows -t "=$ad" -F '#{window_index}' | grep -qx "$pno"; then
-            bolme=$(tmux new-window -d -P -F '#{pane_id}' -t "=$ad:$pno" -c "$dizin")
-        else
-            bolme=$(tmux split-window -d -P -F '#{pane_id}' -t "=$ad:$pno" -c "$dizin")
-        fi
-        # Bölme no değil kimlik: pane-base-index kayıttan sonra değiştiyse no kayar
-        [[ $baslik ]] && tmux select-pane -t "$bolme" -T "$baslik"
-        [[ $betkin == 1 ]] && etkin_bolmeler+=("$bolme")
-    done < <(tr '\t' '\037' <"$dosya")
-    while IFS=$'\037' read -r tur s pno pad etkin bayrak yerlesim otomatik; do
-        [[ $tur == window && $s == "$ad" ]] || continue
-        tmux rename-window -t "=$ad:$pno" "${pad#:}"
-        [[ $otomatik == on ]] && tmux set-window-option -t "=$ad:$pno" automatic-rename on
-        tmux select-layout -t "=$ad:$pno" "$yerlesim" 2>/dev/null
-        [[ $etkin == 1 ]] && etkin_pencere="=$ad:$pno"
-    done < <(tr '\t' '\037' <"$dosya")
-    for bno in "${etkin_bolmeler[@]}"; do tmux select-pane -t "$bno"; done
-    [[ $etkin_pencere ]] && tmux select-window -t "$etkin_pencere"
-    return 0
+    local makine=$1 ad=$2
+    calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<<"$KAYIT_ORTAK"'
+ad=$1
+tmux has-session -t "=$ad" 2>/dev/null && exit 0
+dosya=$(kayit_dosyalari | while IFS= read -r d; do
+    awk -F"\t" -v s="$ad" '\''$1 == "window" && $2 == s { f = 1; exit } END { exit !f }'\'' "$d" && { printf "%s\n" "$d"; break; }
+done)
+[ -n "$dosya" ] || exit 1
+sep=$(printf "\037")
+tmp=$(mktemp)
+trap "rm -f \"$tmp\"" EXIT
+tr "\t" "$sep" <"$dosya" >"$tmp"
+etkin_bolmeler=""
+etkin_pencere=""
+# Ayırıcı \037: sekme IFS'\''te boşluk sayılır, art arda sekmeler birleşip boş alan (başlıksız bölme) kayar
+while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin _; do
+    [ "$tur" = pane ] && [ "$s" = "$ad" ] || continue
+    dizin=${dizin#:}; [ -d "$dizin" ] || dizin=$HOME
+    if ! tmux has-session -t "=$ad" 2>/dev/null; then
+        bolme=$(tmux new-session -d -P -F "#{pane_id}" -s "$ad" -c "$dizin")
+        tmux move-window -s "=$ad:" -t "=$ad:$pno" 2>/dev/null
+    elif ! tmux list-windows -t "=$ad" -F "#{window_index}" | grep -qx "$pno"; then
+        bolme=$(tmux new-window -d -P -F "#{pane_id}" -t "=$ad:$pno" -c "$dizin")
+    else
+        bolme=$(tmux split-window -d -P -F "#{pane_id}" -t "=$ad:$pno" -c "$dizin")
+    fi
+    # Bölme no değil kimlik: pane-base-index kayıttan sonra değiştiyse no kayar
+    [ -n "$baslik" ] && tmux select-pane -t "$bolme" -T "$baslik"
+    [ "$betkin" = 1 ] && etkin_bolmeler="$etkin_bolmeler $bolme"
+done <"$tmp"
+while IFS="$sep" read -r tur s pno pad etkin bayrak yerlesim otomatik; do
+    [ "$tur" = window ] && [ "$s" = "$ad" ] || continue
+    tmux rename-window -t "=$ad:$pno" "${pad#:}"
+    [ "$otomatik" = on ] && tmux set-window-option -t "=$ad:$pno" automatic-rename on
+    tmux select-layout -t "=$ad:$pno" "$yerlesim" 2>/dev/null
+    [ "$etkin" = 1 ] && etkin_pencere="=$ad:$pno"
+done <"$tmp"
+for bno in $etkin_bolmeler; do tmux select-pane -t "$bno"; done
+[ -n "$etkin_pencere" ] && tmux select-window -t "$etkin_pencere"
+exit 0
+'
 }
 
 # Kayıtlı oturumun pencereleri; çok bölmeli pencerenin düzeni kutularla, önizlemenin genişliğine ölçekli. Düzen tmux 3.8'in JSON
@@ -288,13 +332,16 @@ kayit_onizle() {
 
 # Kaydı unutur: oturumun satırları bütün kayıt dosyalarından silinir, dosyanın günü korunur (resurrect eskileri güne göre siler)
 unut() {
-    local dosya gecici
-    while IFS= read -r dosya; do
-        awk -F'\t' -v s="$1" '($1 == "window" || $1 == "pane" || $1 == "grouped_session") && $2 == s { bulundu = 1; exit } END { exit !bulundu }' "$dosya" || continue
-        gecici=$(mktemp "$dosya.XXXXXX")
-        awk -F'\t' -v s="$1" '!(($1 == "window" || $1 == "pane" || $1 == "grouped_session") && $2 == s)' "$dosya" >"$gecici" \
-            && touch -r "$dosya" "$gecici" && chmod --reference="$dosya" "$gecici" && mv -f "$gecici" "$dosya" || rm -f "$gecici"
-    done < <(kayit_dosyalari)
+    local makine=$1 ad=$2
+    calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<<"$KAYIT_ORTAK"'
+ad=$1
+kayit_dosyalari | while IFS= read -r dosya; do
+    awk -F"\t" -v s="$ad" '\''($1 == "window" || $1 == "pane" || $1 == "grouped_session") && $2 == s { f = 1; exit } END { exit !f }'\'' "$dosya" || continue
+    gecici=$(mktemp "$dosya.XXXXXX")
+    awk -F"\t" -v s="$ad" '\''!(($1 == "window" || $1 == "pane" || $1 == "grouped_session") && $2 == s)'\'' "$dosya" >"$gecici" \
+        && touch -r "$dosya" "$gecici" && { chmod --reference="$dosya" "$gecici" 2>/dev/null || true; } && mv -f "$gecici" "$dosya" || rm -f "$gecici"
+done
+'
 }
 
 dizinler() {
@@ -361,11 +408,13 @@ case ${1:-arayuz} in
                     calistir "$makine" "tmux capture-pane -ep -t '$deger'" ;;
             dizin) calistir "$makine" "ls -A --color=always '$deger'" ;;
             kayit)
-                dosya=$(kayit_dosyasi "$deger") || exit 0
+                gecici=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/tmux-oturum-kayit.XXXXXX")
+                trap 'rm -f "$gecici"' EXIT
+                dosya=$(kayit_al "$makine" "$deger" "$gecici") || exit 0
                 z=${dosya##*_}
                 printf '%s↺ %s: kayıtlı oturum%s  %s%s.%s.%s %s:%s kaydı%s\n' "$TURUNCU$KALIN" "$deger" "$R" "$SOLUK" \
                     "${z:6:2}" "${z:4:2}" "${z:0:4}" "${z:9:2}" "${z:11:2}" "$R"
-                kayit_onizle "$dosya" "$deger" "${FZF_PREVIEW_COLUMNS:-80}"
+                kayit_onizle "$gecici" "$deger" "${FZF_PREVIEW_COLUMNS:-80}"
                 printf '\n  %s%-8s%s%s\n' "$PEMBE" enter "$R" "pencereler, bölmeler ve dizinlerle kur, bağlan"
                 printf '  %s%-8s%s%s\n' "$PEMBE" ctrl-x "$R" "kaydı unut (bütün kayıt dosyalarından)"
                 printf '\n%sBölme içerikleri ve çalışan programlar gelmez; hepsi için prefix C-r.%s\n' "$SOLUK" "$R" ;;
@@ -377,7 +426,7 @@ case ${1:-arayuz} in
                    printf '  %senter%s ile bağlantı açılır, onay adresi orada çıkar.\n  Tarayıcıda onaylayınca liste kendiliğinden yenilenir.\n' "$PEMBE" "$R" ;;
         esac ;;
     kapat)
-        [[ $tur == kayit ]] && { unut "$deger"; exit 0; }
+        [[ $tur == kayit ]] && { unut "$makine" "$deger"; exit 0; }
         [[ $tur == oturum ]] || exit 0
         # Pencere satırı yalnız pencereyi kapatır. Oturum kapanmadan önce resurrect kaydı alınır (varsa): kayıtlı listesine son
         # hâliyle düşer, continuum'un 15 dk'lık aralığında yapılan değişiklik kaybolmaz
@@ -410,7 +459,7 @@ case ${1:-arayuz} in
         fi
         # Kayıtlı oturum önce kurulur, sonra açık oturum gibi bağlanılır
         if [[ $tur == kayit ]]; then
-            kur "$deger" || { read -rsn1 -p "Kayıt okunamadı; bir tuşa bas." </dev/tty; exec "$BEN"; }
+            kur "$makine" "$deger" || { read -rsn1 -p "Kayıt okunamadı; bir tuşa bas." </dev/tty; exec "$BEN"; }
             tur=oturum deger="=$deger"
         fi
         # Aynı adla oturum varsa yenisi açılmaz, ona bağlanılır (-A); uzakta yerel $PWD yok, oturum ev dizininde açılır
