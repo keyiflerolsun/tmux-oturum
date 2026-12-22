@@ -23,39 +23,69 @@ vps     + yeni oturum  ctrl-f: dizin seç
         web      2 pencere  ● bağlı
         ├ 1 logs •
         └ 2 deploy'
-gecici=$(mktemp -d); trap 'rm -rf "$gecici"' EXIT
+gecici=$(mktemp -d)
+trap 'rm -rf "$gecici"' EXIT
 # resurrect kayıtları: açık "blog" listede yok; "eski" en yeni kaydından (2 pencere), "deneme" yalnız eski dosyada
-kayit=$gecici/.local/share/tmux/resurrect; mkdir -p "$kayit"
-printf 'pane\teski\t1\t1\t:*\t1\t\t:/tmp\t1\tzsh\t:\nwindow\teski\t1\t:a\t1\t:*\tx\t:\n' >"$kayit/tmux_resurrect_20261121T220745.txt"
-printf 'pane\tdeneme\t1\t1\t:*\t1\t\t:/tmp\t1\tzsh\t:\nwindow\tdeneme\t1\t:a\t1\t:*\tx\t:\n' >>"$kayit/tmux_resurrect_20261121T220745.txt"
-printf 'window\teski\t1\t:a\t1\t:*\tx\t:\nwindow\teski\t2\t:b\t0\t:-\tx\t:\nwindow\tblog\t1\t:a\t1\t:*\tx\t:\n' >"$kayit/tmux_resurrect_20261123T184621.txt"
+kayit=$gecici/.local/share/tmux/resurrect
+mkdir -p "$kayit"
+printf 'pane\teski\t1\t1\t:*\t1\t\t:/tmp\t1\tzsh\t:\nwindow\teski\t1\t:a\t1\t:*\tx\t:\n' > "$kayit/tmux_resurrect_20261121T220745.txt"
+printf 'pane\tdeneme\t1\t1\t:*\t1\t\t:/tmp\t1\tzsh\t:\nwindow\tdeneme\t1\t:a\t1\t:*\tx\t:\n' >> "$kayit/tmux_resurrect_20261121T220745.txt"
+printf 'window\teski\t1\t:a\t1\t:*\tx\t:\nwindow\teski\t2\t:b\t0\t:-\tx\t:\nwindow\tblog\t1\t:a\t1\t:*\tx\t:\n' > "$kayit/tmux_resurrect_20261123T184621.txt"
 export OTURUM_HATA=$gecici/hata
 bas=$(date +%s)
 cikti=$(PATH="$PWD/sahte:$PATH" HOME=$gecici XDG_DATA_HOME= XDG_RUNTIME_DIR=$gecici LC_ALL=C.UTF-8 ../scripts/oturum liste | cut -f2 | sed 's/\x1b\[[0-9;]*m//g')
-sure=$(( $(date +%s) - bas ))
-[[ $cikti == "$beklenen" ]] || { diff <(echo "$beklenen") <(echo "$cikti"); exit 1; }
-(( sure <= 4 )) || { echo "liste $sure sn sürdü, yanıt vermeyen makine beklenmemeli"; exit 1; }
-[[ $(<"$OTURUM_HATA") == kutu ]] || { echo "yanıt vermeyenler: $(<"$OTURUM_HATA"), beklenen kutu"; exit 1; }
+sure=$(($(date +%s) - bas))
+[[ $cikti == "$beklenen" ]] || {
+    diff <(echo "$beklenen") <(echo "$cikti"); exit 1
+}
+((sure <= 4)) || {
+    echo "liste $sure sn sürdü, yanıt vermeyen makine beklenmemeli"; exit 1
+}
+[[ $(< "$OTURUM_HATA") == kutu ]] || {
+    echo "yanıt vermeyenler: $(< "$OTURUM_HATA"), beklenen kutu"; exit 1
+}
 bas=$(PATH="$PWD/sahte:$PATH" LC_ALL=C.UTF-8 ../scripts/oturum baslik | sed 's/\x1b\[[0-9;]*m//g' | sed -n 3p)
-[[ $bas == '✗ 1 makine yanıt vermedi: kutu  ctrl-t yeniden dene' ]] || { echo "başlık: $bas"; exit 1; }
+[[ $bas == '✗ 1 makine yanıt vermedi: kutu  ctrl-t yeniden dene' ]] || {
+    echo "başlık: $bas"; exit 1
+}
 # Arama alanı (3.): makine adı her satırda, "nas" yazınca nas'ın bütün satırları kalır
 arama=$(PATH="$PWD/sahte:$PATH" HOME=$gecici XDG_DATA_HOME= XDG_RUNTIME_DIR=$gecici LC_ALL=C.UTF-8 ../scripts/oturum liste | cut -f3 \
     | sed 's/\x1b\[[0-9;]*m//g' | awk '$1 == "nas"' | wc -l)
-[[ $arama == 3 ]] || { echo "arama alanında nas satırı $arama, beklenen 3"; exit 1; }
+[[ $arama == 3 ]] || {
+    echo "arama alanında nas satırı $arama, beklenen 3"; exit 1
+}
 # Gerçek tmux, ayrı sunucu: adında tırnak olan oturum ve dizin; uzun bölmenin önizlemesi son satırları gösterir
-if command -v tmux >/dev/null; then
-    unset TMUX; export TMUX_TMPDIR=$gecici
+if command -v tmux > /dev/null; then
+    unset TMUX
+    export TMUX_TMPDIR=$gecici
     trap 'tmux kill-server 2>/dev/null; rm -rf "$gecici"' EXIT
-    mkdir "$gecici/Ali'nin işi"; : >"$gecici/Ali'nin işi/dosya"
-    [[ $(../scripts/oturum onizle "yerel|dizin|$gecici/Ali'nin işi") == *dosya* ]] || { echo "tırnaklı dizin önizlenmedi"; exit 1; }
+    mkdir "$gecici/Ali'nin işi"
+    : > "$gecici/Ali'nin işi/dosya"
+    [[ $(../scripts/oturum onizle "yerel|dizin|$gecici/Ali'nin işi") == *dosya* ]] || {
+        echo "tırnaklı dizin önizlenmedi"; exit 1
+    }
     tmux -f /dev/null new-session -d -x 80 -y 50 -s "Ali'nin" 'seq -f "satır %g" 40; exec sleep 60'
-    for _ in {1..30}; do [[ $(tmux capture-pane -p -t "=Ali'nin:") == *"satır 40"* ]] && break; sleep 0.1; done
+    for _ in {1..30}; do
+        [[ $(tmux capture-pane -p -t "=Ali'nin:") == *"satır 40"* ]] && break
+        sleep 0.1
+    done
     onizleme=$(FZF_PREVIEW_LINES=20 ../scripts/oturum onizle "yerel|=Ali'nin" | grep -a satır)
-    [[ $(head -1 <<<"$onizleme") == *"satır 21"* && $(tail -1 <<<"$onizleme") == *"satır 40"* ]] || { echo "önizleme: $onizleme"; exit 1; }
+    [[ $(head -1 <<< "$onizleme") == *"satır 21"* && $(tail -1 <<< "$onizleme") == *"satır 40"* ]] || {
+        echo "önizleme: $onizleme"; exit 1
+    }
     # Kapatma onay ister: boş yanıt dokunmaz, e kapatır
-    kapat() { (sleep 0.5; printf '%s\n' "$1"; sleep 0.5) | script -qec "../scripts/oturum kapat \"yerel|=Ali'nin\"" /dev/null >/dev/null; }
-    kapat ''; tmux has-session -t "=Ali'nin" 2>/dev/null || { echo "onaysız kapandı"; exit 1; }
+    kapat() { (
+        sleep 0.5
+        printf '%s\n' "$1"
+        sleep 0.5
+    ) | script -qec "../scripts/oturum kapat \"yerel|=Ali'nin\"" /dev/null > /dev/null; }
+    kapat ''
+    tmux has-session -t "=Ali'nin" 2> /dev/null || {
+        echo "onaysız kapandı"; exit 1
+    }
     kapat e
-    tmux has-session -t "=Ali'nin" 2>/dev/null && { echo "tırnaklı oturum kapanmadı"; exit 1; }
+    tmux has-session -t "=Ali'nin" 2> /dev/null && {
+        echo "tırnaklı oturum kapanmadı"; exit 1
+    }
 fi
 echo tamam

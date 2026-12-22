@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sahte Tailscale: altı açık Linux makine (ev-pc SSH onayı istiyor, mini'de tmux yok, kutu yanıt vermiyor), bir kapalı, bir Windows
-cat <<'J'
+cat << 'J'
 {"Peer": {
  "a": {"DNSName": "nas.ornek.ts.net.", "Online": true, "OS": "linux", "sshHostKeys": ["ssh-ed25519 AAAAnas"]},
  "b": {"DNSName": "pi.ornek.ts.net.", "Online": true, "OS": "linux", "sshHostKeys": ["ssh-ed25519 AAAApi"]},
