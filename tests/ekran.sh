@@ -4,7 +4,7 @@
 # README ekran görüntüsü (.github/ekran.png): kendi tmux görünümünle, sahte makinelerle (sahte/). Gerçek makine adın, oturumların
 # ve süreçlerin görünmez: tmux ayrı UTS ad alanında "laptop" adıyla, eklentisiz ve ayrı soketle koşar (continuum/resurrect
 # kayıtlarına dokunmaz). Açılır pencere capture-pane'e girmediği için iç tmux dıştaki ikinci bir tmux'ta açılıp o yakalanır.
-#   test/ekran.sh [çıktı.png]
+#   tests/ekran.sh [çıktı.png]
 # Ortam: EKRAN_CONF (tmux görünümü, varsayılan ~/.tmux.conf.local; @plugin satırları atlanır), EKRAN_FONT, EKRAN_ARKA, EKRAN_ON.
 # Gerekenler: unshare (util-linux), aha, chromium, bat (yoksa cat).
 set -e
@@ -24,7 +24,7 @@ printf '%s\n' $'pane\tapi\t1\t1\t:*\t1\t\t:/srv/api\t1\tnvim\t:' $'pane\tapi\t1\
     $'pane\tapi\t1\t1\t:*\t3\t\t:/var/log/api\t0\ttail\t:' $'pane\tapi\t2\t0\t:-\t1\t\t:/srv/api/db\t1\tpsql\t:' \
     $'window\tapi\t1\t:kod\t1\t:*\tb25d,170x40,0,0{85x40,0,0,1,84x40,86,0[84x20,86,0,2,84x19,86,21,3]}\t:' \
     $'window\tapi\t2\t:db\t0\t:-\t9a1c,170x40,0,0,4\t:' >"$G/kayit/tmux_resurrect_20261124T093000.txt"
-ln -s "$DEPO/test/sahte/ssh" "$DEPO/test/sahte/tailscale" "$G/bin/"
+ln -s "$DEPO/tests/sahte/ssh" "$DEPO/tests/sahte/tailscale" "$G/bin/"
 
 { [[ -r $CONF ]] && grep -vE '@plugin|@continuum|@resurrect' "$CONF"
   printf '%s\n' "set -g @resurrect-dir '$G/kayit'" 'set -g base-index 1' 'setw -g pane-base-index 1' 'set -g automatic-rename off' 'set -g allow-rename off' \

@@ -21,7 +21,7 @@ eriştiğin öteki makineler. Birini seçip enter'a bas; oturum hangi makinede o
 | `oturum.tmux` | TPM eklenti girişi: tuş bağı ve seçenekler |
 | `oturum.zsh` | tmux dışından açma (`ctrl-g`) |
 | `scripts/oturum` | Liste, önizleme, makine bağlantısı ve oturum işlemleri |
-| `test/` | Sahte makinelerle sınama ve README ekran görüntüsü |
+| `tests/` | Sahte makinelerle sınama ve README ekran görüntüsü |
 | [KULLANIM.md](KULLANIM.md) | Tuşlar, ayarlar, bağlantı ayrıntısı, geliştirme |
 
 ## Ne yapmak istiyorsan
