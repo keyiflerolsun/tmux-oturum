@@ -18,7 +18,8 @@ aramak o makinenin bütün satırlarını bırakır; bulanık arama için sorgun
 | `?` | Önizlemeyi aç, kapat |
 
 Aynı adla oturum varsa yenisi açılmaz, ona geçilir. Bir oturumdaki son kabuğu kapatınca (`ctrl-d`) tmux'tan düşmezsin, önceki
-oturuma geçersin. Kayıtlı oturum pencereleri, bölmeleri, dizinleri ve düzeniyle kurulur; çalışan programlar gelmez.
+oturuma geçersin. Kayıtlı oturum pencereleri, bölmeleri, dizinleri ve düzeniyle kurulur. Çalışan programlardan yalnız
+tmux-resurrect'in `@resurrect-processes` seçeneğinde adı yazılı olanlar yeniden başlar.
 
 ## Ayarlar
 

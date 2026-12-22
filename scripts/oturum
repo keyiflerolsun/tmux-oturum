@@ -197,9 +197,9 @@ exit 1
     }
 }
 
-# Oturumu en yeni kaydından kurar: pencereler, adları, bölmeler, dizinleri ve düzen. Bölmelerin içeriği ve çalışan programlar
-# gelmez (onlar resurrect'in bütün sunucuyu yükleyen prefix C-r'ında). Satırlar resurrect'in save.sh biçiminde: alanların
-# başındaki ":" boş alanı sekmeye karşı korur.
+# Oturumu en yeni kaydından kurar: pencereler, adları, bölmeler, dizinleri ve düzen. Bölmelerin içeriği gelmez;
+# program yalnız adı @resurrect-processes'ta yazılıysa yeniden başlar. Satırlar resurrect'in save.sh biçiminde: alanların başındaki
+# ":" boş alanı sekmeye karşı korur.
 kur() {
     local makine=$1 ad=$2
     calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<<"$KAYIT_ORTAK"'
@@ -214,9 +214,10 @@ tmp=$(mktemp)
 trap "rm -f \"$tmp\"" EXIT
 tr "\t" "$sep" <"$dosya" >"$tmp"
 etkin_bolmeler=""
+programlar=$(tmux show-option -gqv @resurrect-processes)
 etkin_pencere=""
 # Ayırıcı \037: sekme IFS'\''te boşluk sayılır, art arda sekmeler birleşip boş alan (başlıksız bölme) kayar
-while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin _; do
+while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin _ komut; do
     [ "$tur" = pane ] && [ "$s" = "$ad" ] || continue
     dizin=${dizin#:}; [ -d "$dizin" ] || dizin=$HOME
     if ! tmux has-session -t "=$ad" 2>/dev/null; then
@@ -230,6 +231,8 @@ while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin _; do
     # Bölme no değil kimlik: pane-base-index kayıttan sonra değiştiyse no kayar
     [ -n "$baslik" ] && tmux select-pane -t "$bolme" -T "$baslik"
     [ "$betkin" = 1 ] && etkin_bolmeler="$etkin_bolmeler $bolme"
+    komut=${komut#:}
+    case " $programlar " in *" ${komut%% *} "*) [ -n "$komut" ] && tmux send-keys -t "$bolme" "$komut" Enter ;; esac
 done <"$tmp"
 while IFS="$sep" read -r tur s pno pad etkin bayrak yerlesim otomatik; do
     [ "$tur" = window ] && [ "$s" = "$ad" ] || continue
