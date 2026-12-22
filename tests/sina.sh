@@ -52,7 +52,10 @@ if command -v tmux >/dev/null; then
     for _ in {1..30}; do [[ $(tmux capture-pane -p -t "=Ali'nin:") == *"satır 40"* ]] && break; sleep 0.1; done
     onizleme=$(FZF_PREVIEW_LINES=20 ../scripts/oturum onizle "yerel|=Ali'nin" | grep -a satır)
     [[ $(head -1 <<<"$onizleme") == *"satır 21"* && $(tail -1 <<<"$onizleme") == *"satır 40"* ]] || { echo "önizleme: $onizleme"; exit 1; }
-    ../scripts/oturum kapat "yerel|=Ali'nin"
+    # Kapatma onay ister: boş yanıt dokunmaz, e kapatır
+    kapat() { (sleep 0.5; printf '%s\n' "$1"; sleep 0.5) | script -qec "../scripts/oturum kapat \"yerel|=Ali'nin\"" /dev/null >/dev/null; }
+    kapat ''; tmux has-session -t "=Ali'nin" 2>/dev/null || { echo "onaysız kapandı"; exit 1; }
+    kapat e
     tmux has-session -t "=Ali'nin" 2>/dev/null && { echo "tırnaklı oturum kapanmadı"; exit 1; }
 fi
 echo tamam

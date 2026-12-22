@@ -411,6 +411,16 @@ onizleme_yeri() {
     echo "right,$boy"
 }
 
+# Soruyu yazıp yanıtı basar. zsh ctrl-g'den açılınca terminal zle'nin ham kipinde (yazılan görünmez); okuma satır kipinde, sonra eski kip
+sor() {
+    local kip yanit
+    kip=$(stty -g < /dev/tty)
+    stty sane < /dev/tty
+    read -rp "$1" yanit < /dev/tty
+    stty "$kip" < /dev/tty
+    printf '%s' "$yanit"
+}
+
 ad_ver() { basename "$1" | tr '.:' '__'; }
 
 kimlik=$2
@@ -464,10 +474,17 @@ case ${1:-arayuz} in
         esac
         ;;
     kapat)
+        # İçinde çalışanlar da kapanır, kaydın geri dönüşü yok: e yazılmadan yapılmaz
+        case $tur:$deger in
+            kayit:*) soru="$deger kaydı unutulsun mu" ;;
+            oturum:*:*) soru="${deger#=} penceresi kapatılsın mı" ;;
+            oturum:*) soru="${deger#=} oturumu kapatılsın mı" ;;
+            *) exit 0 ;;
+        esac
+        [[ $(sor $'\n'"$soru? (e/H): ") == [eE]* ]] || exit 0
         [[ $tur == kayit ]] && {
             unut "$makine" "$deger"; exit 0
         }
-        [[ $tur == oturum ]] || exit 0
         # Pencere satırı yalnız pencereyi kapatır. Oturum kapanmadan önce resurrect kaydı alınır (varsa): kayıtlı listesine son
         # hâliyle düşer, continuum'un 15 dk'lık aralığında yapılan değişiklik kaybolmaz
         if [[ $deger == *:* ]]; then
@@ -476,12 +493,7 @@ case ${1:-arayuz} in
         ;;
     adlandir)
         [[ $tur == oturum ]] || exit 0
-        # zsh ctrl-g'den açılınca terminal zle'nin ham kipinde (yazılan görünmez); okuma satır kipinde, sonra eski kip
-        kip=$(stty -g < /dev/tty)
-        stty sane < /dev/tty
-        printf '\n'
-        read -rp "Yeni ad (${deger#=}): " yeni < /dev/tty
-        stty "$kip" < /dev/tty
+        yeni=$(sor $'\n'"Yeni ad (${deger#=}): ")
         [[ $yeni ]] || exit 0
         [[ $deger == *:* ]] && neyi=rename-window || neyi=rename-session
         calistir "$makine" "tmux $neyi -t $(tirnak "$deger") $(tirnak "$yeni")"
@@ -558,7 +570,7 @@ case ${1:-arayuz} in
             --prompt 'oturum ❯ ' --pointer '▶' --scrollbar '▌▐' \
             --header "$(baslik)" \
             --preview "'$BEN' onizle {1}" --preview-window "$(onizleme_yeri)" \
-            --bind "ctrl-x:execute-silent('$BEN' kapat {1})+reload('$BEN' liste)" \
+            --bind "ctrl-x:execute('$BEN' kapat {1})+reload('$BEN' liste)" \
             --bind "ctrl-r:execute('$BEN' adlandir {1})+reload('$BEN' liste)" \
             --bind "ctrl-f:execute-silent(printf '%s' {1} > '$durum')+reload('$BEN' dizinler {1})" \
             --bind "ctrl-b:execute-silent(: > '$durum')+reload('$BEN' liste)" --bind '?:toggle-preview' \
