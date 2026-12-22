@@ -12,7 +12,11 @@
 # oturum).
 
 BEN="$(readlink -f "${BASH_SOURCE[0]}")"
-secenek() { local deger; deger=$(tmux show-option -gqv "$1" 2>/dev/null); echo "${deger:-$2}"; }
+secenek() {
+    local deger
+    deger=$(tmux show-option -gqv "$1" 2> /dev/null)
+    echo "${deger:-$2}"
+}
 
 # ControlMaster: ilk bağlantı 10 dk açık kalır, sonraki liste ve önizlemeler beklemez. ServerAlive: makine yeniden başlayınca ana
 # bağlantı bayatlar ve ona bağlanan her istemci TCP zaman aşımına (~2 dk) dek asılı kalırdı; 5 sn'de bir yoklanır, ~10 sn'de
@@ -22,8 +26,8 @@ BILINEN="${XDG_RUNTIME_DIR:-/tmp}/tmux-oturum-bilinen"
 # Makine başına üst sınır (sn): soğuk bağlantı ölçümde 0,1-0,5 sn; aşan makine listede yanıt vermeyenlere düşer, ctrl-t yeniden dener
 SURE=$(secenek @oturum-sure 2)
 SSH=(env LC_ALL=C.UTF-8 ssh -o BatchMode=yes -o "ConnectTimeout=$SURE" -o ServerAliveInterval=5 -o ServerAliveCountMax=2
-     -o ControlMaster=auto -o "ControlPath=${XDG_RUNTIME_DIR:-/tmp}/tmux-oturum-%C" -o ControlPersist=10m
-     -o "UserKnownHostsFile=~/.ssh/known_hosts $BILINEN")
+    -o ControlMaster=auto -o "ControlPath=${XDG_RUNTIME_DIR:-/tmp}/tmux-oturum-%C" -o ControlPersist=10m
+    -o "UserKnownHostsFile=~/.ssh/known_hosts $BILINEN")
 EK=" $(secenek @oturum-makineler '') "
 FMT_O=$'O\t#{session_activity}\t#{session_name}\t#{session_windows}\t#{session_attached}'
 FMT_P=$'P\t#{session_activity}\t#{session_name}\t#{window_index}\t#{window_name}\t#{window_active}'
@@ -79,7 +83,7 @@ YEREL=$(uname -n)
 R=$'\e[0m' KALIN=$'\e[1m' SOLUK=$'\e[38;2;98;114;164m' YESIL=$'\e[38;2;80;250;123m' CAMGOBEGI=$'\e[38;2;139;233;253m'
 PEMBE=$'\e[38;2;255;121;198m' MOR=$'\e[38;2;189;147;249m' SARI=$'\e[3;38;2;241;250;140m' TURUNCU=$'\e[38;2;255;184;108m'
 # Hizalama ${#ad} ile: UTF-8 dışı yerelde bayt sayılır, Türkçe harfli ad kayar
-[[ $(locale charmap 2>/dev/null) == UTF-8 ]] || export LC_ALL=C.UTF-8
+[[ $(locale charmap 2> /dev/null) == UTF-8 ]] || export LC_ALL=C.UTF-8
 # Ev dizini ilk satır, sonra zoxide geçmişi; sunucularda iş çoğu kez ev dizininde değil, /opt, /srv, /DATA (casaos) da taranır
 DIZIN_KOMUTU='{ echo ~; command -v zoxide >/dev/null && zoxide query -l; find ~ -mindepth 1 -maxdepth 2 -type d -not -path "*/.*" 2>/dev/null
                find /opt /srv /DATA -mindepth 1 -maxdepth 1 -type d -not -name ".*" 2>/dev/null; } | awk "!g[\$0]++" | head -300'
@@ -89,9 +93,9 @@ makineler() {
     {
         printf '%s\n' $EK
         local durum
-        command -v tailscale >/dev/null && command -v jq >/dev/null && durum=$(tailscale status --json 2>/dev/null) || durum='{}'
-        jq -r '.Peer[]? | select(.sshHostKeys) | (.DNSName | split(".")[0]) as $ad | .sshHostKeys[] | "\($ad) \(.)"' <<<"$durum" >"$BILINEN"
-        jq -r '.Peer[]? | select(.Online and .sshHostKeys != null and .OS == "linux") | .DNSName | split(".")[0]' <<<"$durum"
+        command -v tailscale > /dev/null && command -v jq > /dev/null && durum=$(tailscale status --json 2> /dev/null) || durum='{}'
+        jq -r '.Peer[]? | select(.sshHostKeys) | (.DNSName | split(".")[0]) as $ad | .sshHostKeys[] | "\($ad) \(.)"' <<< "$durum" > "$BILINEN"
+        jq -r '.Peer[]? | select(.Online and .sshHostKeys != null and .OS == "linux") | .DNSName | split(".")[0]' <<< "$durum"
     } | awk 'NF && !g[$0]++'
 }
 
@@ -125,26 +129,35 @@ dolgu() { printf '%s%*s' "$1" $(($2 - ${#1})) ''; }
 bicimle() {
     local satirlar=() kimlik tur a b c makine tam onceki genis_m=0 genis_o=0 renk govde i sonraki dal
     while IFS=$'\t' read -r kimlik tur a b c; do
-        makine=${kimlik%%|*}; [[ $makine == yerel ]] && makine=$YEREL
+        makine=${kimlik%%|*}
+        [[ $makine == yerel ]] && makine=$YEREL
         satirlar+=("$kimlik"$'\t'"$tur"$'\t'"$a"$'\t'"$b"$'\t'"$c")
-        (( ${#makine} > genis_m )) && genis_m=${#makine}
-        [[ $tur == [OK] ]] && (( ${#a} > genis_o )) && genis_o=${#a}
+        ((${#makine} > genis_m)) && genis_m=${#makine}
+        [[ $tur == [OK] ]] && ((${#a} > genis_o)) && genis_o=${#a}
     done
     for i in "${!satirlar[@]}"; do
-        IFS=$'\t' read -r kimlik tur a b c <<<"${satirlar[i]}"
-        tam=${kimlik%%|*}; [[ $tam == yerel ]] && tam=$YEREL
+        IFS=$'\t' read -r kimlik tur a b c <<< "${satirlar[i]}"
+        tam=${kimlik%%|*}
+        [[ $tam == yerel ]] && tam=$YEREL
         [[ $kimlik == yerel\|* ]] && renk=$YESIL || renk=$CAMGOBEGI
-        [[ ${kimlik%%|*} == "$onceki" || $tur == P ]] && makine="" || { makine=$tam; onceki=${kimlik%%|*}; }
+        [[ ${kimlik%%|*} == "$onceki" || $tur == P ]] && makine="" || {
+            makine=$tam
+            onceki=${kimlik%%|*}
+        }
         case $tur in
             +) govde="$SOLUK+ yeni oturum$R  ${SOLUK}ctrl-f: dizin seç$R" ;;
             Y) govde="$SARI! Tailscale onayı bekliyor$R  ${SOLUK}enter: onayla$R" ;;
-            O) govde="$KALIN$(dolgu "$a" "$genis_o")$R  $SOLUK$(printf "%2s" "$b") pencere$R"
-               (( c > 0 )) && govde+="  $PEMBE● bağlı$R" ;;
+            O)
+                govde="$KALIN$(dolgu "$a" "$genis_o")$R  $SOLUK$(printf "%2s" "$b") pencere$R"
+                ((c > 0)) && govde+="  $PEMBE● bağlı$R"
+                ;;
             K) govde="$TURUNCU$(dolgu "$a" "$genis_o")$R  $SOLUK$(printf "%2s" "$b") pencere$R  $TURUNCU↺ kayıtlı$R $SOLUK$c$R" ;;
-            P) IFS=$'\t' read -r _ sonraki _ <<<"${satirlar[i+1]}"
-               [[ $sonraki == P ]] && dal="├" || dal="└"
-               govde="$SOLUK$dal$R $SOLUK$a$R $b"
-               (( c > 0 )) && govde+=" $YESIL•$R" ;;
+            P)
+                IFS=$'\t' read -r _ sonraki _ <<< "${satirlar[i + 1]}"
+                [[ $sonraki == P ]] && dal="├" || dal="└"
+                govde="$SOLUK$dal$R $SOLUK$a$R $b"
+                ((c > 0)) && govde+=" $YESIL•$R"
+                ;;
         esac
         # 2. alan ağaç (makine adı yalnız ilk satırında), 3. alan aramada: makine adı her satırda, "nas" yazınca nas'ın bütün
         # oturum ve pencereleri kalır (fzf gizli alanda aramaz, arayüz sorgu yazılınca bu alana geçer)
@@ -159,16 +172,17 @@ bicimle() {
 makine_satirlari() {
     local makine=$1 cikti satirlar
     cikti=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/tmux-oturum-cikti.XXXXXX")
-    timeout "$SURE" "${SSH[@]}" "$(hedef "$makine")" "export LC_ALL=C.UTF-8; $LISTE_KOMUTU" </dev/null >"$cikti" 2>&1
-    satirlar=$(tr -d "\r" <"$cikti" | grep -aE $'^[OPK]\t|^[+-]$|^# To authenticate, visit: https://login\\.tailscale\\.com/')
+    timeout "$SURE" "${SSH[@]}" "$(hedef "$makine")" "export LC_ALL=C.UTF-8; $LISTE_KOMUTU" < /dev/null > "$cikti" 2>&1
+    satirlar=$(tr -d "\r" < "$cikti" | grep -aE $'^[OPK]\t|^[+-]$|^# To authenticate, visit: https://login\\.tailscale\\.com/')
     rm -f "$cikti"
-    if [[ $satirlar ]]; then ham 1 "$makine" <<<"$satirlar"
-    elif [[ $OTURUM_HATA ]]; then echo "$makine" >>"$OTURUM_HATA"; fi
+    if [[ $satirlar ]]; then
+        ham 1 "$makine" <<< "$satirlar"
+    elif [[ $OTURUM_HATA ]]; then echo "$makine" >> "$OTURUM_HATA"; fi
 }
 
 # Makineler paralel: kapalı ya da yanıtı geç kalan makine listeyi en çok $SURE sn bekletir
 liste() {
-    [[ $OTURUM_HATA ]] && : >"$OTURUM_HATA"
+    [[ $OTURUM_HATA ]] && : > "$OTURUM_HATA"
     {
         bash -c "$LISTE_KOMUTU" | ham 0 yerel
         for makine in $(makineler); do makine_satirlari "$makine" & done
@@ -180,7 +194,7 @@ liste() {
 # İlk satırda dosya adı, devamında içeriği (önizleme için) döndürür.
 kayit_al() {
     local makine=$1 ad=$2 hedef_dosya=$3 dosya
-    calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<<"$KAYIT_ORTAK"'
+    calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<< "$KAYIT_ORTAK"'
 ad=$1
 kayit_dosyalari | while IFS= read -r dosya; do
     if awk -F"\t" -v s="$ad" '\''$1 == "window" && $2 == s { f = 1; exit } END { exit !f }'\'' "$dosya"; then
@@ -192,7 +206,7 @@ done
 exit 1
 ' | {
         IFS= read -r dosya || return 1
-        cat >"$hedef_dosya"
+        cat > "$hedef_dosya"
         printf '%s\n' "$dosya"
     }
 }
@@ -202,7 +216,7 @@ exit 1
 # ":" boş alanı sekmeye karşı korur.
 kur() {
     local makine=$1 ad=$2
-    calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<<"$KAYIT_ORTAK"'
+    calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<< "$KAYIT_ORTAK"'
 ad=$1
 tmux has-session -t "=$ad" 2>/dev/null && exit 0
 dosya=$(kayit_dosyalari | while IFS= read -r d; do
@@ -250,7 +264,7 @@ exit 0
 # Kayıtlı oturumun pencereleri; çok bölmeli pencerenin düzeni kutularla, önizlemenin genişliğine ölçekli. Düzen tmux 3.8'in JSON
 # biçiminde ({"t":"p","w":..} yaprakları) ya da eski "sağlama,GxY,x,y{...}" dizgisinde; yapraklar bölme sırasıyla gelir.
 kayit_onizle() {
-    awk -F'\t' -v s="$2" -v gen="$(( $3 - 4 > 70 ? 70 : $3 - 4 ))" -v ev="$HOME" -v pembe="$PEMBE" -v yesil="$YESIL" \
+    awk -F'\t' -v s="$2" -v gen="$(($3 - 4 > 70 ? 70 : $3 - 4))" -v ev="$HOME" -v pembe="$PEMBE" -v yesil="$YESIL" \
         -v sol="$SOLUK" -v r="$R" '
     function kisa(d) { if (index(d, ev) == 1) d = "~" substr(d, length(ev) + 1); return d }
     function son(d,   n, parca) { sub(/\/$/, "", d); n = split(d, parca, "/"); return n ? parca[n] : d }
@@ -336,7 +350,7 @@ kayit_onizle() {
 # Kaydı unutur: oturumun satırları bütün kayıt dosyalarından silinir, dosyanın günü korunur (resurrect eskileri güne göre siler)
 unut() {
     local makine=$1 ad=$2
-    calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<<"$KAYIT_ORTAK"'
+    calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<< "$KAYIT_ORTAK"'
 ad=$1
 kayit_dosyalari | while IFS= read -r dosya; do
     awk -F"\t" -v s="$ad" '\''($1 == "window" || $1 == "pane" || $1 == "grouped_session") && $2 == s { f = 1; exit } END { exit !f }'\'' "$dosya" || continue
@@ -350,7 +364,7 @@ done
 dizinler() {
     local makine=$1 ad=$1 yol ev renk gorunen
     [[ $makine == yerel ]] && ad=$YEREL renk=$YESIL || renk=$CAMGOBEGI
-    calistir "$makine" "$DIZIN_KOMUTU" 2>/dev/null | while IFS= read -r yol; do
+    calistir "$makine" "$DIZIN_KOMUTU" 2> /dev/null | while IFS= read -r yol; do
         ev=${ev:-$yol}
         [[ $yol == "$ev" || $yol == "$ev"/* ]] && gorunen="~${yol#"$ev"}" || gorunen=$yol
         printf '%s|dizin|%s\t%s%s%s  %s%s%s\t%s%s%s  %s%s%s\n' "$makine" "$yol" "$renk" "$ad" "$R" "$MOR" "$gorunen" "$R" \
@@ -362,12 +376,16 @@ dizinler() {
 # Son listede yanıt vermeyen makine varsa ipucunun yerinde onlar ve ctrl-t; liste her yüklenince fzf yeniden ister.
 baslik() {
     local t=$PEMBE a=$SOLUK
-    tus() { local d=$2; [[ $3 ]] && d=$(dolgu "$2" "$3"); printf '%s%s%s%s%s' "$t" "$(dolgu "$1" 7)" "$R$a" "$d" "$R"; }
+    tus() {
+        local d=$2
+        [[ $3 ]] && d=$(dolgu "$2" "$3")
+        printf '%s%s%s%s%s' "$t" "$(dolgu "$1" 7)" "$R$a" "$d" "$R"
+    }
     printf '%s%s%s\n' "$(tus enter bağlan 11)" "$(tus ctrl-x kapat 11)" "$(tus ctrl-r 'ad değiştir')"
     printf '%s%s%s\n' "$(tus ctrl-f 'dizin seç' 11)" "$(tus ctrl-b oturumlar 11)" "$(tus '?' önizleme)"
     local yok=()
     [[ -s $OTURUM_HATA ]] && mapfile -t yok < <(sort "$OTURUM_HATA")
-    if (( ${#yok[@]} )); then
+    if ((${#yok[@]})); then
         printf '%s✗ %d makine yanıt vermedi:%s %s  %s%s%s%s\n' "$TURUNCU" "${#yok[@]}" "$R" "${yok[*]}" "$t" ctrl-t "$R$a yeniden dene" "$R"
     else
         printf '%sYeni oturum: adını yazıp enter%sa bas%s\n' "$SARI" "'" "$R"
@@ -380,11 +398,13 @@ baslik() {
 onizleme_yeri() {
     local yer sutun boy
     yer=$(secenek @oturum-onizleme '')
-    [[ $yer ]] && { echo "$yer"; return; }
-    read -r _ sutun < <(stty size </dev/tty 2>/dev/null)
-    boy=$(( ${sutun:-100} * 65 / 100 ))
-    (( ${sutun:-100} - boy < 62 )) && boy=$(( ${sutun:-100} - 62 ))
-    (( boy < 30 )) && boy=30
+    [[ $yer ]] && {
+        echo "$yer"; return
+    }
+    read -r _ sutun < <(stty size < /dev/tty 2> /dev/null)
+    boy=$((${sutun:-100} * 65 / 100))
+    ((${sutun:-100} - boy < 62)) && boy=$((${sutun:-100} - 62))
+    ((boy < 30)) && boy=30
     echo "right,$boy"
 }
 
@@ -399,7 +419,8 @@ case $tur in
     *) tur=oturum deger=$ne ;;
 esac
 # "+" satırındaki yeni oturumun adı makinenin adı
-ad=$makine; [[ $makine == yerel ]] && ad=$YEREL
+ad=$makine
+[[ $makine == yerel ]] && ad=$YEREL
 
 case ${1:-arayuz} in
     liste) liste ;;
@@ -407,8 +428,10 @@ case ${1:-arayuz} in
     dizinler) dizinler "${makine:-yerel}" ;;
     onizle)
         case $tur in
-            oturum) [[ $deger == *:* ]] || deger+=":"  # "=ad:" oturumun etkin bölmesi, "=ad:N" pencerenin
-                    calistir "$makine" "tmux capture-pane -ep -t '$deger'" ;;
+            oturum)
+                [[ $deger == *:* ]] || deger+=":" # "=ad:" oturumun etkin bölmesi, "=ad:N" pencerenin
+                calistir "$makine" "tmux capture-pane -ep -t '$deger'"
+                ;;
             dizin) calistir "$makine" "ls -A --color=always '$deger'" ;;
             kayit)
                 gecici=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/tmux-oturum-kayit.XXXXXX")
@@ -420,30 +443,42 @@ case ${1:-arayuz} in
                 kayit_onizle "$gecici" "$deger" "${FZF_PREVIEW_COLUMNS:-80}"
                 printf '\n  %s%-8s%s%s\n' "$PEMBE" enter "$R" "pencereler, bölmeler ve dizinlerle kur, bağlan"
                 printf '  %s%-8s%s%s\n' "$PEMBE" ctrl-x "$R" "kaydı unut (bütün kayıt dosyalarından)"
-                printf '\n%sBölme içerikleri ve çalışan programlar gelmez; hepsi için prefix C-r.%s\n' "$SOLUK" "$R" ;;
+                printf '\n%sBölme içerikleri ve çalışan programlar gelmez; hepsi için prefix C-r.%s\n' "$SOLUK" "$R"
+                ;;
             arti)
                 printf '%s+ %s: yeni oturum%s\n\n' "$YESIL$KALIN" "$ad" "$R"
                 printf "  $PEMBE%-8s$R%s\n" enter "ev dizininde aç (oturum adı: $ad)" ctrl-f "önce dizin seç"
-                printf '\n%sAynı adla oturum varsa yenisi açılmaz, ona bağlanılır.%s\n' "$SOLUK" "$R" ;;
-            yetki) printf '%s! %s: Tailscale SSH onayı istiyor%s\n\n' "$SARI" "$makine" "$R"
-                   printf '  %senter%s ile bağlantı açılır, onay adresi orada çıkar.\n  Tarayıcıda onaylayınca liste kendiliğinden yenilenir.\n' "$PEMBE" "$R" ;;
-        esac ;;
+                printf '\n%sAynı adla oturum varsa yenisi açılmaz, ona bağlanılır.%s\n' "$SOLUK" "$R"
+                ;;
+            yetki)
+                printf '%s! %s: Tailscale SSH onayı istiyor%s\n\n' "$SARI" "$makine" "$R"
+                printf '  %senter%s ile bağlantı açılır, onay adresi orada çıkar.\n  Tarayıcıda onaylayınca liste kendiliğinden yenilenir.\n' "$PEMBE" "$R"
+                ;;
+        esac
+        ;;
     kapat)
-        [[ $tur == kayit ]] && { unut "$makine" "$deger"; exit 0; }
+        [[ $tur == kayit ]] && {
+            unut "$makine" "$deger"; exit 0
+        }
         [[ $tur == oturum ]] || exit 0
         # Pencere satırı yalnız pencereyi kapatır. Oturum kapanmadan önce resurrect kaydı alınır (varsa): kayıtlı listesine son
         # hâliyle düşer, continuum'un 15 dk'lık aralığında yapılan değişiklik kaybolmaz
-        if [[ $deger == *:* ]]; then calistir "$makine" "tmux kill-window -t '$deger'"
-        else calistir "$makine" "k=\$(tmux show-option -gqv @resurrect-save-script-path); [ -x \"\$k\" ] && \"\$k\" quiet; tmux kill-session -t '$deger'"; fi ;;
+        if [[ $deger == *:* ]]; then
+            calistir "$makine" "tmux kill-window -t '$deger'"
+        else calistir "$makine" "k=\$(tmux show-option -gqv @resurrect-save-script-path); [ -x \"\$k\" ] && \"\$k\" quiet; tmux kill-session -t '$deger'"; fi
+        ;;
     adlandir)
         [[ $tur == oturum ]] || exit 0
         # zsh ctrl-g'den açılınca terminal zle'nin ham kipinde (yazılan görünmez); okuma satır kipinde, sonra eski kip
-        kip=$(stty -g </dev/tty); stty sane </dev/tty
-        printf '\n'; read -rp "Yeni ad (${deger#=}): " yeni </dev/tty
-        stty "$kip" </dev/tty
+        kip=$(stty -g < /dev/tty)
+        stty sane < /dev/tty
+        printf '\n'
+        read -rp "Yeni ad (${deger#=}): " yeni < /dev/tty
+        stty "$kip" < /dev/tty
         [[ $yeni ]] || exit 0
         [[ $deger == *:* ]] && neyi=rename-window || neyi=rename-session
-        calistir "$makine" "tmux $neyi -t '$deger' '$yeni'" ;;
+        calistir "$makine" "tmux $neyi -t '$deger' '$yeni'"
+        ;;
     baglan)
         # Onay: ssh adresi basıp bekler; onaydan sonra bağlantı ControlMaster'da açık kalır, seçici yeniden açılır
         if [[ $tur == yetki ]]; then
@@ -458,23 +493,36 @@ case ${1:-arayuz} in
                     *) printf '%s\n' "$satir" ;;
                 esac
             done >&2) && exec "$BEN"
-            read -rsn1 -p "Onay alınamadı; bir tuşa bas." </dev/tty; exec "$BEN"
+            read -rsn1 -p "Onay alınamadı; bir tuşa bas." < /dev/tty
+            exec "$BEN"
         fi
         # Kayıtlı oturum önce kurulur, sonra açık oturum gibi bağlanılır
         if [[ $tur == kayit ]]; then
-            kur "$makine" "$deger" || { read -rsn1 -p "Kayıt okunamadı; bir tuşa bas." </dev/tty; exec "$BEN"; }
+            kur "$makine" "$deger" || {
+                read -rsn1 -p "Kayıt okunamadı; bir tuşa bas." < /dev/tty
+                exec "$BEN"
+            }
             tur=oturum deger="=$deger"
         fi
         # Aynı adla oturum varsa yenisi açılmaz, ona bağlanılır (-A); uzakta yerel $PWD yok, oturum ev dizininde açılır
         case $tur in
             oturum) komut="tmux -u attach -t '$deger'" ;;
             dizin) ad=$(ad_ver "$deger") dizin=$deger ;;
-            yeni) ad=$(ad_ver "$deger") dizin=""; [[ $makine == yerel ]] && dizin=$PWD ;;
-            arti) dizin=""; [[ $makine == yerel ]] && dizin=$HOME ;;
+            yeni)
+                ad=$(ad_ver "$deger") dizin=""
+                [[ $makine == yerel ]] && dizin=$PWD
+                ;;
+            arti)
+                dizin=""
+                [[ $makine == yerel ]] && dizin=$HOME
+                ;;
         esac
         [[ $tur == oturum ]] || komut="tmux -u new-session -A -s '$ad'${dizin:+ -c '$dizin'}"
         if [[ $makine == yerel && $TMUX ]]; then
-            [[ $tur == oturum ]] || { tmux new-session -ds "$ad" -c "$dizin" 2>/dev/null; deger="=$ad"; }
+            [[ $tur == oturum ]] || {
+                tmux new-session -ds "$ad" -c "$dizin" 2> /dev/null
+                deger="=$ad"
+            }
             tmux switch-client -t "$deger"
         elif [[ $makine == yerel ]]; then
             eval "exec $komut"
@@ -485,15 +533,18 @@ case ${1:-arayuz} in
             tmux detach-client -E "$(printf '%q ' "${SSH[@]}" -t "$(hedef "$makine")" "$komut"); exec tmux -u -S '$soket' attach -t '=$geri'"
         else
             exec "${SSH[@]}" -t "$(hedef "$makine")" "$komut"
-        fi ;;
+        fi
+        ;;
     arayuz)
         # --exact: bulanık aramada "fir" _dotfiles'ın f-i'si ve "pencere"nin r'siyle eşleşirdi; her satırda geçen "pencere",
         # "yeni oturum" gibi sözcükler yüzünden ilgisiz satırlar kalırdı. Bulanık arama için sorgunun başına '
         # Kabuğun fzf ayarı (--tmux açılır penceresi) burada istenmez: arayüz zaten açılır pencerede ya da tam ekranda
+        ek=()
         eval "ek=($(secenek @oturum-fzf ''))"
         # ctrl-f ile açılan dizin listesinin makinesi: listede olmayan ad + enter yeni oturumu o makinede açar
         durum=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/tmux-oturum-durum.XXXXXX")
-        OTURUM_HATA=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/tmux-oturum-hata.XXXXXX"); export OTURUM_HATA
+        OTURUM_HATA=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/tmux-oturum-hata.XXXXXX")
+        export OTURUM_HATA
         trap 'rm -f "$durum" "$OTURUM_HATA"' EXIT
         # Listeyi fzf başlatır: esc'te onu öldürüp hemen çıkar (boruyla verilince yanıt vermeyen makinenin süresi beklenirdi)
         cikti=$(FZF_DEFAULT_COMMAND="'$BEN' liste" FZF_DEFAULT_OPTS='' fzf --ansi --print-query --delimiter '\t' --with-nth 2 --layout reverse \
@@ -509,11 +560,14 @@ case ${1:-arayuz} in
             --exact \
             "${ek[@]}")
         [[ $? == 130 ]] && exit 0
-        sorgu=$(sed -n 1p <<<"$cikti")
-        secim=$(sed -n 2p <<<"$cikti" | cut -f1)
-        hedef=$(<"$durum"); hedef=${hedef%%|*}
+        sorgu=$(sed -n 1p <<< "$cikti")
+        secim=$(sed -n 2p <<< "$cikti" | cut -f1)
+        hedef=$(< "$durum")
+        hedef=${hedef%%|*}
         rm -f "$durum"
-        if [[ $secim ]]; then exec "$BEN" baglan "$secim"; elif [[ $sorgu ]]; then exec "$BEN" baglan "${hedef:-yerel}|yeni|$sorgu"; fi ;;
+        if [[ $secim ]]; then exec "$BEN" baglan "$secim"; elif [[ $sorgu ]]; then exec "$BEN" baglan "${hedef:-yerel}|yeni|$sorgu"; fi
+        ;;
     *)
-        echo "kullanım: oturum [liste | dizinler | onizle | kapat | adlandir | baglan <kimlik>]" >&2; exit 2 ;;
+        echo "kullanım: oturum [liste | dizinler | onizle | kapat | adlandir | baglan <kimlik>]" >&2; exit 2
+        ;;
 esac
