@@ -42,4 +42,17 @@ bas=$(PATH="$PWD/sahte:$PATH" LC_ALL=C.UTF-8 ../scripts/oturum baslik | sed 's/\
 arama=$(PATH="$PWD/sahte:$PATH" HOME=$gecici XDG_DATA_HOME= XDG_RUNTIME_DIR=$gecici LC_ALL=C.UTF-8 ../scripts/oturum liste | cut -f3 \
     | sed 's/\x1b\[[0-9;]*m//g' | awk '$1 == "nas"' | wc -l)
 [[ $arama == 3 ]] || { echo "arama alanında nas satırı $arama, beklenen 3"; exit 1; }
+# Gerçek tmux, ayrı sunucu: adında tırnak olan oturum ve dizin; uzun bölmenin önizlemesi son satırları gösterir
+if command -v tmux >/dev/null; then
+    unset TMUX; export TMUX_TMPDIR=$gecici
+    trap 'tmux kill-server 2>/dev/null; rm -rf "$gecici"' EXIT
+    mkdir "$gecici/Ali'nin işi"; : >"$gecici/Ali'nin işi/dosya"
+    [[ $(../scripts/oturum onizle "yerel|dizin|$gecici/Ali'nin işi") == *dosya* ]] || { echo "tırnaklı dizin önizlenmedi"; exit 1; }
+    tmux -f /dev/null new-session -d -x 80 -y 50 -s "Ali'nin" 'seq -f "satır %g" 40; exec sleep 60'
+    for _ in {1..30}; do [[ $(tmux capture-pane -p -t "=Ali'nin:") == *"satır 40"* ]] && break; sleep 0.1; done
+    onizleme=$(FZF_PREVIEW_LINES=20 ../scripts/oturum onizle "yerel|=Ali'nin" | grep -a satır)
+    [[ $(head -1 <<<"$onizleme") == *"satır 21"* && $(tail -1 <<<"$onizleme") == *"satır 40"* ]] || { echo "önizleme: $onizleme"; exit 1; }
+    ../scripts/oturum kapat "yerel|=Ali'nin"
+    tmux has-session -t "=Ali'nin" 2>/dev/null && { echo "tırnaklı oturum kapanmadı"; exit 1; }
+fi
 echo tamam
