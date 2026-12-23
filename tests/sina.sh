@@ -87,5 +87,29 @@ if command -v tmux > /dev/null; then
     tmux has-session -t "=Ali'nin" 2> /dev/null && {
         echo "tırnaklı oturum kapanmadı"; exit 1
     }
+    # Sunucu kapalıyken kayıttan kurma (açılıştan sonraki hâl): kayıtlı program her bölmede yeniden başlar
+    tmux kill-server 2> /dev/null
+    mkdir -p "$gecici/bin"
+    printf '#!/bin/sh\necho "$1" >> "%s/kosan"\n' "$gecici" > "$gecici/bin/program"
+    chmod +x "$gecici/bin/program"
+    echo "set -g @resurrect-processes 'program'" > "$gecici/.tmux.conf"
+    printf 'pane\tis\t1\t1\t:*\t1\t\t:/tmp\t1\tprogram\t:program bir\npane\tis\t2\t1\t:\t1\t\t:/tmp\t1\tprogram\t:program iki\nwindow\tis\t1\t:a\t1\t:*\tx\t:\nwindow\tis\t2\t:b\t0\t:\tx\t:\n' \
+        > "$kayit/tmux_resurrect_20261124T090000.txt"
+    (
+        export HOME=$gecici XDG_DATA_HOME='' XDG_CONFIG_HOME='' SHELL=/bin/sh PATH="$gecici/bin:$PATH"
+        calistir() {
+            shift
+            bash -c "$*"
+        }
+        . ../scripts/kayit.sh
+        kur yerel is 2> /dev/null
+    )
+    for _ in {1..50}; do
+        [[ $(sort "$gecici/kosan" 2> /dev/null) == $'bir\niki' ]] && break
+        sleep 0.1
+    done
+    [[ $(sort "$gecici/kosan" 2> /dev/null) == $'bir\niki' ]] || {
+        echo "sunucu kapalıyken kurulan oturumda program başlamadı: $(cat "$gecici/kosan" 2> /dev/null)"; exit 1
+    }
 fi
 echo tamam

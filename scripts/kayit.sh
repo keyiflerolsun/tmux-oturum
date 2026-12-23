@@ -88,7 +88,6 @@ tmp=$(mktemp)
 trap "rm -f \"$tmp\"" EXIT
 tr "\t" "$sep" <"$dosya" >"$tmp"
 etkin_bolmeler=""
-programlar=$(tmux show-option -gqv @resurrect-processes)
 etkin_pencere=""
 # Ayırıcı \037: sekme IFS'\''te boşluk sayılır, art arda sekmeler birleşip boş alan (başlıksız bölme) kayar
 while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin _ komut; do
@@ -104,6 +103,8 @@ while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin _ komut;
     fi
     # Bölme no değil kimlik: pane-base-index kayıttan sonra değiştiyse no kayar
     [ -n "$baslik" ] && tmux select-pane -t "$bolme" -T "$baslik"
+    # Seçenek bölme kurulduktan sonra okunur: açılıştan sonra sunucu yoktur, ilk oturumla birlikte başlar ve ayarı o an yükler
+    programlar=$(tmux show-option -gqv @resurrect-processes)
     [ "$betkin" = 1 ] && etkin_bolmeler="$etkin_bolmeler $bolme"
     komut=${komut#:}
     case " $programlar " in *" ${komut%% *} "*) [ -n "$komut" ] && tmux send-keys -t "$bolme" "$komut" Enter ;; esac
