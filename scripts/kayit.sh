@@ -72,13 +72,37 @@ exit 1
 }
 
 # Oturumu en yeni kaydından kurar: pencereler, adları, bölmeler, dizinleri ve düzen. Bölmelerin içeriği gelmez;
-# program yalnız adı @resurrect-processes'ta yazılıysa yeniden başlar. Satırlar resurrect'in save.sh biçiminde: alanların başındaki
+# son komut @resurrect-processes'taki bir girdiyle eşleşirse yeniden başlar, eşleşmezse isteme yazılır ve Enter'ı bekler
+# (kayıtta paket kaldıran ya da disk büyüten komut da olabilir). Satırlar resurrect'in save.sh biçiminde: alanların başındaki
 # ":" boş alanı sekmeye karşı korur.
 kur() {
     local makine=$1 ad=$2
     calistir "$makine" "sh -s -- $(printf '%q' "$ad")" <<< "$KAYIT_ORTAK"'
 ad=$1
 tmux has-session -t "=$ad" 2>/dev/null && exit 0
+# Girdi biçimi resurrect ile aynı: tırnaklı girdi çok sözcüklü olabilir ("docker logs"), komutun başıyla sözcük sınırında eşleşir;
+# ~ ile başlayan girdi komutun içinde aranır, :all: her komutu başlatır
+listede() {
+    komut=$1
+    [ "$2" = ":all:" ] && return 0
+    set -f
+    eval "set -- $2"
+    set +f
+    for girdi do
+        case $girdi in
+            "~"?*) case $komut in *"${girdi#?}"*) return 0 ;; esac ;;
+            ?*) case $komut in "$girdi" | "$girdi "*) return 0 ;; esac ;;
+        esac
+    done
+    return 1
+}
+# Bölmede çalışan programın kendi komutu mu: kabuk beklerken kayda kabuğun kısa ömürlü alt süreci, başka programda onun alt süreci
+# düşebilir. Çıplak kabuk da yazılmaz
+kendi_komutu() {
+    ilk=${1%% *}
+    [ "${ilk##*/}" = "$2" ] || return 1
+    case $1 in sh | bash | zsh | fish | dash | ksh) return 1 ;; esac
+}
 dosya=$(kayit_dosyalari | while IFS= read -r d; do
     awk -F"\t" -v s="$ad" '\''$1 == "window" && $2 == s { f = 1; exit } END { exit !f }'\'' "$d" && { printf "%s\n" "$d"; break; }
 done)
@@ -90,7 +114,7 @@ tr "\t" "$sep" <"$dosya" >"$tmp"
 etkin_bolmeler=""
 etkin_pencere=""
 # Ayırıcı \037: sekme IFS'\''te boşluk sayılır, art arda sekmeler birleşip boş alan (başlıksız bölme) kayar
-while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin _ komut; do
+while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin program komut; do
     [ "$tur" = pane ] && [ "$s" = "$ad" ] || continue
     dizin=${dizin#:}; [ -d "$dizin" ] || dizin=$HOME
     if ! tmux has-session -t "=$ad" 2>/dev/null; then
@@ -107,7 +131,12 @@ while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin _ komut;
     programlar=$(tmux show-option -gqv @resurrect-processes)
     [ "$betkin" = 1 ] && etkin_bolmeler="$etkin_bolmeler $bolme"
     komut=${komut#:}
-    case " $programlar " in *" ${komut%% *} "*) [ -n "$komut" ] && tmux send-keys -t "$bolme" "$komut" Enter ;; esac
+    [ -n "$komut" ] || continue
+    if listede "$komut" "$programlar"; then enter=1; elif kendi_komutu "$komut" "$program"; then enter=""; else continue; fi
+    # -l: tuş adına benzeyen komut (Enter, C-c) metin kalır. Sondaki ";" tmux için komut ayırıcısıdır, kaçırılır
+    case $komut in *";") komut="${komut%?}\;" ;; esac
+    tmux send-keys -t "$bolme" -l -- "$komut"
+    [ -n "$enter" ] && tmux send-keys -t "$bolme" Enter
 done <"$tmp"
 while IFS="$sep" read -r tur s pno pad etkin bayrak yerlesim otomatik; do
     [ "$tur" = window ] && [ "$s" = "$ad" ] || continue

@@ -90,11 +90,26 @@ if command -v tmux > /dev/null; then
     # Sunucu kapalıyken kayıttan kurma (açılıştan sonraki hâl): kayıtlı program her bölmede yeniden başlar
     tmux kill-server 2> /dev/null
     mkdir -p "$gecici/bin"
-    printf '#!/bin/sh\necho "$1" >> "%s/kosan"\n' "$gecici" > "$gecici/bin/program"
+    printf '#!/bin/sh\necho "$*" >> "%s/kosan"\n' "$gecici" > "$gecici/bin/program"
     chmod +x "$gecici/bin/program"
-    echo "set -g @resurrect-processes 'program'" > "$gecici/.tmux.conf"
-    printf 'pane\tis\t1\t1\t:*\t1\t\t:/tmp\t1\tprogram\t:program bir\npane\tis\t2\t1\t:\t1\t\t:/tmp\t1\tprogram\t:program iki\nwindow\tis\t1\t:a\t1\t:*\tx\t:\nwindow\tis\t2\t:b\t0\t:\tx\t:\n' \
-        > "$kayit/tmux_resurrect_20261124T090000.txt"
+    # Satır başına bir pencere: listedeki iki sözcüklü girdi (1, 2), aynı programın listede olmayan komutu (3, 4), bölmenin kendi
+    # komutu olmayan alt süreç (5, 6), çıplak kabuk (7)
+    echo "set -g @resurrect-processes 'baska \"program izle\"'" > "$gecici/.tmux.conf"
+    {
+        n=0
+        while IFS='|' read -r program komut; do
+            n=$((n + 1))
+            printf 'pane\tis\t%d\t1\t:*\t1\t\t:/tmp\t1\t%s\t:%s\nwindow\tis\t%d\t:p%d\t1\t:*\tx\t:\n' "$n" "$program" "$komut" "$n" "$n"
+        done
+    } > "$kayit/tmux_resurrect_20261124T090000.txt" <<- 'KAYIT'
+	program|program izle bir
+	program|program izle
+	program|program izle-sil
+	program|program sil Enter;
+	sh|program kabuktan
+	claude|uv run sunucu
+	sh|sh
+	KAYIT
     (
         export HOME=$gecici XDG_DATA_HOME='' XDG_CONFIG_HOME='' SHELL=/bin/sh PATH="$gecici/bin:$PATH"
         calistir() {
@@ -104,12 +119,19 @@ if command -v tmux > /dev/null; then
         . ../scripts/kayit.sh
         kur yerel is 2> /dev/null
     )
+    ekran() { tmux capture-pane -p -t "=is:$1"; }
     for _ in {1..50}; do
-        [[ $(sort "$gecici/kosan" 2> /dev/null) == $'bir\niki' ]] && break
+        [[ $(sort "$gecici/kosan" 2> /dev/null) == $'izle\nizle bir' && $(ekran 4) == *"program sil Enter;"* ]] && break
         sleep 0.1
     done
-    [[ $(sort "$gecici/kosan" 2> /dev/null) == $'bir\niki' ]] || {
-        echo "sunucu kapalıyken kurulan oturumda program başlamadı: $(cat "$gecici/kosan" 2> /dev/null)"; exit 1
+    [[ $(sort "$gecici/kosan" 2> /dev/null) == $'izle\nizle bir' ]] || {
+        echo "listedeki komutlar koşmadı ya da başkası koştu: $(cat "$gecici/kosan" 2> /dev/null)"; exit 1
+    }
+    [[ $(ekran 3) == *"program izle-sil"* && $(ekran 4) == *"program sil Enter;"* ]] || {
+        echo "listede olmayan komut istemde beklemiyor"; exit 1
+    }
+    [[ $(ekran 5) != *kabuktan* && $(ekran 6) != *sunucu* && $(ekran 7) != *" sh"* ]] || {
+        echo "bölmenin kendi komutu olmayan satır isteme yazıldı: $(ekran 5) $(ekran 6) $(ekran 7)"; exit 1
     }
 fi
 echo tamam
