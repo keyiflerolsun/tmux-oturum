@@ -4,12 +4,13 @@
 # README ekran görüntüsü (.github/ekran.png): kendi tmux görünümünle, sahte makinelerle (sahte/). Gerçek makine adın, oturumların
 # ve süreçlerin görünmez: tmux ayrı UTS ad alanında "laptop" adıyla, eklentisiz ve ayrı soketle koşar (continuum/resurrect
 # kayıtlarına dokunmaz). Açılır pencere capture-pane'e girmediği için iç tmux dıştaki ikinci bir tmux'ta açılıp o yakalanır.
-#   tests/ekran.sh [çıktı.png]
+#   tests/ekran.sh                      geçici dizine yazar, yolunu basar
+#   tests/ekran.sh .github/ekran.png    README görüntüsünü yeniler
 # Ortam: EKRAN_CONF (tmux görünümü, varsayılan ~/.tmux.conf.local; @plugin satırları atlanır), EKRAN_FONT, EKRAN_ARKA, EKRAN_ON.
 # Gerekenler: unshare (util-linux), aha, chromium, bat (yoksa cat).
 set -e
 DEPO=$(cd "$(dirname "$0")/.." && pwd)
-CIKTI=$(readlink -f "${1:-$DEPO/.github/ekran.png}")
+CIKTI=$(readlink -f "${1:-${TMPDIR:-/tmp}/tmux-oturum-ekran.png}")
 CONF=${EKRAN_CONF:-$HOME/.tmux.conf.local}
 FONT=${EKRAN_FONT:-JetBrainsMono Nerd Font Mono} ARKA=${EKRAN_ARKA:-#232627} ON=${EKRAN_ON:-#fcfcfc}
 for arac in unshare aha chromium; do command -v $arac > /dev/null || {

@@ -56,5 +56,6 @@ set -g @oturum-fzf "--color=bg+:#343746,pointer:#ff79c6"
 ## Geliştirme
 
 - `tests/sina.sh`: listeyi sahte makinelerle (`tests/sahte/`) kurup sırasını ve biçimini denetler.
-- `tests/ekran.sh`: README ekran görüntüsünü (`.github/ekran.png`) kendi tmux görünümünle ve aynı sahte makinelerle yeniden çeker;
-  gerçek makine adın ve oturumların görünmez. Gerekenler: `unshare`, `aha`, `chromium`.
+- `tests/ekran.sh`: seçicinin ekran görüntüsünü kendi tmux görünümünle ve aynı sahte makinelerle geçici dizine çeker, yolunu basar;
+  README'dekini yenilemek için `tests/ekran.sh .github/ekran.png`.
+  Gerçek makine adın ve oturumların görünmez. Gerekenler: `unshare`, `aha`, `chromium`.
