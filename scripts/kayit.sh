@@ -71,6 +71,23 @@ exit 1
     }
 }
 
+# Kabuğa dönmüş bölmenin satırına son komutunu yazar: resurrect yalnız o an koşanı görür, izlenen Docker yeniden başlayınca biten
+# "docker logs -f" kayıttan düşerdi. Satır, komut hâlâ koşuyormuş gibi olur (program alanı komutun ilk sözcüğü). Kabuk işleci
+# taşıyan satır yazılmaz: listedeki girdiyle başlayan "docker logs x; rm y" kendiliğinden koşardı
+tamamla() {
+    local dosya=$1 gecici
+    gecici=$(mktemp "$dosya.XXXXXX") || return
+    tmux list-panes -a -F $'#{session_name}\t#{window_index}\t#{pane_index}\t#{@oturum-son-komut}' \
+        | awk 'BEGIN { FS = OFS = "\t" }
+            NR == FNR { son[$1, $2, $3] = $4; next }
+            $1 == "pane" && $10 ~ /^(sh|bash|zsh|fish|dash|ksh)$/ && (k = son[$2, $3, $6]) != "" && k !~ /[;&|<>`$()]/ {
+                program = k; sub(/ .*/, "", program); sub(/.*\//, "", program)
+                $10 = program; $11 = ":" k
+            }
+            { print }' - "$dosya" > "$gecici" && cat "$gecici" > "$dosya"
+    rm -f "$gecici"
+}
+
 # Oturumu en yeni kaydından kurar: pencereler, adları, bölmeler, dizinleri ve düzen. Bölmelerin içeriği gelmez;
 # son komut @resurrect-processes'taki bir girdiyle eşleşirse yeniden başlar, eşleşmezse isteme yazılır ve Enter'ı bekler
 # (kayıtta paket kaldıran ya da disk büyüten komut da olabilir). Satırlar resurrect'in save.sh biçiminde: alanların başındaki
@@ -138,6 +155,8 @@ while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin program 
     if listede "$komut" "$programlar"; then enter=1; elif kendi_komutu "$komut" "$program"; then enter=""; else continue; fi
     # -l: tuş adına benzeyen komut (Enter, C-c) metin kalır. Sondaki ";" tmux için komut ayırıcısıdır, kaçırılır
     case $komut in *";") komut="${komut%?}\;" ;; esac
+    # Kurulur kurulmaz alınan kayıt, kabuğu henüz açılan bölmenin komutunu da taşır
+    tmux set-option -p -t "$bolme" @oturum-son-komut "$komut"
     tmux send-keys -t "$bolme" -l -- "$komut"
     [ -n "$enter" ] && tmux send-keys -t "$bolme" Enter
 done <"$tmp"

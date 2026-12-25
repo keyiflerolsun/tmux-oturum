@@ -133,5 +133,70 @@ if command -v tmux > /dev/null; then
     [[ $(ekran 5) != *kabuktan* && $(ekran 6) != *sunucu* && $(ekran 7) != *" sh"* ]] || {
         echo "bölmenin kendi komutu olmayan satır isteme yazıldı: $(ekran 5) $(ekran 6) $(ekran 7)"; exit 1
     }
+    # kill-server hemen döner: kapanmakta olan sunucuya açılan oturum onunla birlikte ölür
+    sunucu_kapat() {
+        tmux kill-server 2> /dev/null
+        for _ in {1..50}; do
+            tmux list-sessions &> /dev/null || break
+            sleep 0.1
+        done
+        sleep 0.2
+    }
+    # Biten son komut kayda girer: zsh kancası bölmeye, kayıt kancası dosyaya yazar, kurulunca listedeki yeniden koşar
+    if command -v zsh > /dev/null; then
+        sunucu_kapat
+        rm -f "$gecici/kosan"
+        printf 'PATH="%s/bin:$PATH"\nsource "%s/oturum.zsh"\n' "$gecici" "$(cd .. && pwd)" > "$gecici/.zshrc"
+        son=$kayit/tmux_resurrect_20261125T090000.txt
+        (
+            export HOME=$gecici ZDOTDIR=$gecici XDG_DATA_HOME='' XDG_CONFIG_HOME='' SHELL
+            SHELL=$(command -v zsh)
+            tmux new-session -d -s son -x 200 -y 50 || exit 1
+            for _ in 1 2 3 4; do tmux split-window -d -t =son: && tmux select-layout -t =son: tiled > /dev/null; done
+            # Kullanıcının kendi kancası korunur, eklenti iki kez yüklenince iç içe geçmez
+            tmux set-option -g @resurrect-hook-post-save-layout "touch '$gecici/kendi-kancasi'; :"
+            ../oturum.tmux && ../oturum.tmux
+            sleep 1
+            while IFS= read -r bolme <&3 && IFS= read -r komut; do
+                tmux send-keys -t "$bolme" -l -- "${komut/%;/\\;}"
+                tmux send-keys -t "$bolme" Enter
+            done 3< <(tmux list-panes -t =son: -F '#{pane_id}') <<- 'KOMUT'
+			program izle uc
+			program izle dort
+			program sil bes
+			program izle alti; program sil
+			 program izle gizli
+			KOMUT
+            for _ in {1..50}; do
+                [[ $(wc -l 2> /dev/null < "$gecici/kosan") == 6 ]] && break
+                sleep 0.1
+            done
+            sleep 0.3
+            tmux list-panes -s -t =son -F $'pane\t#{session_name}\t#{window_index}\t1\t:*\t#{pane_index}\t\t:/tmp\t#{pane_active}\t#{pane_current_command}\t:' > "$son"
+            tmux list-windows -t =son -F $'window\t#{session_name}\t#{window_index}\t:p\t1\t:*\t#{window_layout}\t:' >> "$son"
+            eval "$(tmux show-option -gqv @resurrect-hook-post-save-layout) $(printf %q "$son")"
+            sunucu_kapat
+            rm -f "$gecici/kosan"
+            calistir() {
+                shift
+                bash -c "$*"
+            }
+            . ../scripts/kayit.sh
+            kur yerel son 2> /dev/null
+        ) || {
+            echo "son komut sınaması kurulamadı"; exit 1
+        }
+        for _ in {1..50}; do
+            [[ $(sort "$gecici/kosan" 2> /dev/null) == $'izle dort\nizle uc' && $(tmux capture-pane -p -t =son:.2) == *"program sil bes"* ]] && break
+            sleep 0.1
+        done
+        [[ $(sort "$gecici/kosan" 2> /dev/null) == $'izle dort\nizle uc' ]] || {
+            echo "biten komutlar koşmadı ya da başkası koştu: $(cat "$gecici/kosan" 2> /dev/null)"
+            cut -f6,10,11 "$son"; exit 1
+        }
+        [[ $(tmux capture-pane -p -t =son:.2) == *"program sil bes"* && -e $gecici/kendi-kancasi ]] || {
+            echo "listede olmayan biten komut istemde değil ya da kullanıcının kancası koşmadı"; exit 1
+        }
+    fi
 fi
 echo tamam

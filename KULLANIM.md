@@ -20,7 +20,8 @@ aramak o makinenin bütün satırlarını bırakır; bulanık arama için sorgun
 Aynı adla oturum varsa yenisi açılmaz, ona geçilir. Bir oturumdaki son kabuğu kapatınca (`ctrl-d`) tmux'tan düşmezsin, önceki
 oturuma geçersin. Kayıtlı oturum pencereleri, bölmeleri, dizinleri ve düzeniyle kurulur. Bölmenin son
 komutu tmux-resurrect'in `@resurrect-processes` seçeneğindeki bir girdiyle başlıyorsa yeniden koşar; değilse isteme yazılır, koşması
-için Enter'a basarsın. Çok sözcüklü girdi tırnakla yazılır:
+için Enter'a basarsın. zsh'ta (`oturum.zsh` yüklüyse) bitmiş son komut da kayda girer; boşlukla başlayan ya da `;`, `|`, `&`, `$`
+gibi kabuk işareti taşıyan komut girmez. Çok sözcüklü girdi tırnakla yazılır:
 
 ```tmux
 set -g @resurrect-processes 'ssh "docker logs" "tail -f"'

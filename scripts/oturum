@@ -6,6 +6,7 @@
 #   oturum liste                 fzf satırları "kimlik<TAB>görünen"
 #   oturum baslik                tuş rehberi ve yanıt vermeyen makineler (fzf başlığı)
 #   oturum dizinler <kimlik>     satırın makinesindeki dizinler
+#   oturum tamamla <dosya>      tmux-resurrect kaydına biten son komutları ekler (kayıt kancası)
 #   oturum onizle | kapat | adlandir | baglan <kimlik>
 # Kimlik "makine|ne": makine "yerel", Tailscale ya da ssh config adı; ne "=oturum", "=oturum:pencere", "dizin|/yol", "yeni|ad",
 # "kayit|ad" (tmux-resurrect'in kaydında olup açık olmayan yerel oturum), "yetki" (Tailscale SSH onayı) ya da "+" (makinede yeni
@@ -224,6 +225,7 @@ ad=$makine
 case ${1:-arayuz} in
     liste) liste ;;
     baslik) baslik ;;
+    tamamla) tamamla "$2" ;;
     dizinler) dizinler "${makine:-yerel}" ;;
     onizle)
         case $tur in
