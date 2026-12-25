@@ -123,7 +123,10 @@ while IFS="$sep" read -r tur s pno etkin bayrak bno baslik dizin betkin program 
     elif ! tmux list-windows -t "=$ad" -F "#{window_index}" | grep -qx "$pno"; then
         bolme=$(tmux new-window -d -P -F "#{pane_id}" -t "=$ad:$pno" -c "$dizin")
     else
-        bolme=$(tmux split-window -d -P -F "#{pane_id}" -t "=$ad:$pno" -c "$dizin")
+        # Son kurulan bölme bölünür: etkin (ilk) bölme bölününce yenisi hep onun ardına girer, sıra ters döner. Eşit dağıtım
+        # sonrakine yer açar, asıl düzen aşağıda yazılır
+        bolme=$(tmux split-window -d -P -F "#{pane_id}" -t "$bolme" -c "$dizin")
+        tmux select-layout -t "$bolme" tiled
     fi
     # Bölme no değil kimlik: pane-base-index kayıttan sonra değiştiyse no kayar
     [ -n "$baslik" ] && tmux select-pane -t "$bolme" -T "$baslik"
